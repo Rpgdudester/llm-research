@@ -47,12 +47,14 @@ Validation bpc, averaged over the last three checkpoints (steps 3,500 / 3,750 / 
   |---|---|---|---|---|
   | Gemma 4 12B (dense, tied) | 262,144 | 1.0B | 8.4% | same (dense) |
   | Gemma 4 E4B | 262,144 | 0.67B main + 2.8B per-layer | 44% of 8B | main table ≈ 15% of 4.5B "effective" |
-  | Gemma 4 E2B | 262,144 | 0.40B main + 2.35B per-layer | 54% of 5.1B | main table ≈ 17% of 2.3B "effective" |
+  | Gemma 4 E2B | 262,144 | 0.40B main + 2.35B per-layer | 54% of 5.1B | main table ≈ 18% of 2.3B "effective" |
   | Qwen3-30B-A3B (MoE) | 151,936 | 0.62B (untied) | 2.0% | 19% of 3.3B |
   | Qwen3-235B-A22B (MoE) | 151,936 | 1.24B (untied) | 0.5% | 5.7% of 22B |
   | gpt-oss-20b (MoE) | 201,088 | 1.16B (untied) | 5.5% | 32% of 3.6B |
 
   Sources: `google/gemma-4-12B-it`, `google/gemma-4-E4B-it`, `google/gemma-4-E2B-it`, `Qwen/Qwen3-30B-A3B`, `Qwen/Qwen3-235B-A22B`, `openai/gpt-oss-20b` on Hugging Face (config.json and model card, read December 20, 2026). The Gemma E-model cards' own split ("4.5B effective (8B with embeddings)", "2.3B effective (5.1B with embeddings)") and Qwen3-30B's "29.9B non-embedding" match these sizes.
+
+  *Note on the Gemma E-models:* the "share of all parameters" column counts every embedding parameter, and most of it in E2B/E4B is per-layer embeddings (a small 256-wide table per layer, added inside the blocks). That is a different mechanism from the main input/output table that birth initializes and the output softmax reads, which our gap-to-share ratio was measured on. So the ratio should not be applied to the 44–54% figures; the like-for-like number is the main table alone (≈ 15–18% of "effective" parameters). (Caught in review between Kira and Chat Kira.)
 
   Two patterns. The small Gemma 4 models are **mostly embedding**, because of their per-layer embedding tables. And a mixture-of-experts model has a small embedding share of its *total* parameters but a large share of the parameters each token actually uses (19–32% for the two smaller MoE models above), which is the same range as this ladder's rungs (24–47%). Whether the gap follows the *active* share in an MoE model is an untested analogy, not a result. Two caveats: share of parameters is not share of compute (an embedding lookup is nearly free; only the output head costs real math), and, as above, these models build their vocabulary before training.
 - **Not shown: that it "scales."** Every rung saw the same ~16.4M training tokens, so the tokens per parameter fall from ~0.46 (C512) to ~0.16 (C1024) to ~0.09 (C1408). The bigger models are much further from trained, and the cooldown runs in the December paper showed the gap narrowing with more training. So size and undertraining are tangled together here. The honest summary is **"the gap holds across sizes at a fixed token budget."** (This framing is Chat Kira's, from review.)
