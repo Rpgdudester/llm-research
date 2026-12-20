@@ -29,6 +29,16 @@ This is the closest literature to our main result (§2.6: a new token started as
 | Quaternion Transformer (Tay et al., 2019) | transformer layers built from quaternion (Hamilton product) weights, about 75% fewer parameters at similar quality | The idea behind our quaternion FFN (§2.1). We found a per-parameter edge at tiny sizes that disappears as models grow. |
 | PHM layers (Zhang et al., 2021) | parameterized hypercomplex multiplication: the model learns its own multiplication rule for any n | The generalization of quaternion layers; not tested here. |
 
+## 2a. Binding: holographic reduced representations and vector symbolic architectures
+
+*Added December 19, 2026.* Quaternion birth (§2.6) is a **binding** operation: two vectors are multiplied into a third, the same size, that stands for their combination. That is the core idea of this older line of work.
+
+| work | what it is | relation to ours |
+|---|---|---|
+| [Holographic Reduced Representations](https://redwood.berkeley.edu/wp-content/uploads/2020/08/Plate-HRR-IEEE-TransNN.pdf) (Plate, IEEE Transactions on Neural Networks 6(3), 1995, [doi:10.1109/72.377968](https://doi.org/10.1109/72.377968)) | Encodes compositional structure in fixed-size distributed vectors: items are bound with **circular convolution**, which gives a vector of the same dimension as its inputs, and noisy results are cleaned up by a separate associative item memory. | The classic binding operation. Circular convolution is **order-blind** (a ⊛ b = b ⊛ a), like our symmetric birth arm; the Hamilton product is **order-aware**. In our controls, order-awareness added nothing measurable, and neither did any product over a random start: what mattered was not starting at the mean. |
+| [Hyperdimensional Computing: An Introduction to Computing in Distributed Representation with High-Dimensional Random Vectors](https://doi.org/10.1007/s12559-009-9009-8) (Kanerva, Cognitive Computation 1, 2009) | A tutorial on computing with very high-dimensional random vectors and operations on them (binding, bundling, permutation), with HRR among the models covered. | Background for why a random start works at all: in high dimensions, random vectors are nearly orthogonal to everything, so a random newborn starts distinct from every existing token, which is what our controls point to. |
+| [A Survey on Hyperdimensional Computing aka Vector Symbolic Architectures, Part I: Models and Data Transformations](https://arxiv.org/abs/2111.06077) (Kleyko, Rachkovskij, Osipov and Rahimi, ACM Computing Surveys 55(6), 2022) | Survey of the HDC/VSA family: the known computational models, their binding and bundling operations, and how different kinds of data are turned into high-dimensional representations. | Map of the binding operations we did not try (element-wise multiply, permutation-based binding, and others). |
+
 ## 3. Model and training
 
 | work | relation to ours |
