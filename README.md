@@ -12,9 +12,10 @@ How a small model is trained and grown: how new vocabulary tokens are initialize
 
 - **New to this? Start here:** [the paper, explained in everyday language](experiments/model-training/explained.md)
 - **Paper:** [First experiments, December 2026](experiments/model-training/papers/dec2026-first-experiments.md)
+- **Follow-up:** [Token birth across model sizes](experiments/model-training/papers/birth-across-sizes.md) (36M to 191M parameters)
 - **Related work:** [related-work.md](experiments/model-training/related-work.md)
 
-**Main result so far:** when a model grows its vocabulary during training, starting each new token at the **average of its two parent tokens** (the usual choice) costs about **1.7%** in validation bits per character at 4k steps, compared with any distinct start. A random start, an order-symmetric product, and the quaternion Hamilton product are all tied. The gain narrows to about **1%** but survives a full learning-rate cooldown at 10k steps (one seed).
+**Main result so far:** when a model grows its vocabulary during training, starting each new token at the **average of its two parent tokens** (the usual choice) costs about **1.7%** in validation bits per character at 4k steps, compared with any distinct start. A random start, an order-symmetric product, and the quaternion Hamilton product are all tied. The gain narrows to about **1%** but survives a full learning-rate cooldown at 10k steps (one seed), and it holds at every size we tried (36M to 191M parameters), shrinking roughly with the share of the model the embedding takes up.
 
 ## About the engine
 

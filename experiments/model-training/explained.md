@@ -92,7 +92,7 @@ Halfway through, we taught the training program to use the graphics card's speci
 - **Seeds.** Training involves randomness, and a "seed" picks one particular roll of the dice. A result that shows up on only one seed could be luck. The main result held on **three** seeds (one picked at random before we saw any results), and the "it barely matters where" controls held on **two**.
 - **Controls.** A control is a deliberately boring version that tests your explanation. The random-start control is what told us the win came from "not the average," not from the fancy quaternion math we started out excited about. Controls are where the truth turned up, more than once.
 - **Every checkpoint, not just the finish.** We compare the runs at many points during training, not only at the end, so a lucky last measurement can't fool us.
-- **What we don't know yet:** whether this holds for much bigger models. In our small model, the word-meaning table is about half of the whole model, so a trick that improves it touches half the model. In a big model that share is much smaller. A run on larger models is going now; so far the gap is still there and shrinking along with that share.
+- **What we don't know yet:** whether this holds for much bigger models. In our small model, the word-meaning table is about half of the whole model, so a trick that improves it touches half the model. In a big model that share is much smaller. We then tried models up to about 5× larger: the gap was there at every size, and it shrank roughly in step with that share (1.4%, then 1.1%, then 0.9%). The bigger models were also less trained in that test, so the full answer needs longer runs.
 
 ## What didn't work, and why that's still useful
 
