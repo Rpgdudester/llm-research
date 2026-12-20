@@ -10,6 +10,7 @@ We report what didn't work next to what did, because the wins only mean somethin
 
 How a small model is trained and grown: how new vocabulary tokens are initialized when the vocabulary grows during training ("birth"), quaternion "needles" and output "drawers" (the 4+1+1 design), quaternion feed-forward layers, the nGPT-style normalized "compass" model, tokenizer fixes, and how the results change with model size.
 
+- **New to this? Start here:** [the paper, explained in everyday language](experiments/model-training/explained.md)
 - **Paper:** [First experiments, December 2026](experiments/model-training/papers/dec2026-first-experiments.md)
 - **Related work:** [related-work.md](experiments/model-training/related-work.md)
 
