@@ -1,0 +1,31 @@
+# llm-research
+
+Small-model experiments from building **Loom**, a pure C# training engine for language models, on a single RTX 2060 12 GB. Each thread has its own folder with its papers, the math, related work, and the individual experiments.
+
+We report what didn't work next to what did, because the wins only mean something next to the losses.
+
+## Threads
+
+### [`experiments/model-training/`](experiments/model-training/)
+
+How a small model is trained and grown: how new vocabulary tokens are initialized when the vocabulary grows during training ("birth"), quaternion "needles" and output "drawers" (the 4+1+1 design), quaternion feed-forward layers, the nGPT-style normalized "compass" model, tokenizer fixes, and how the results change with model size.
+
+- **Paper:** [First experiments, December 2026](experiments/model-training/papers/dec2026-first-experiments.md)
+- **Related work:** [related-work.md](experiments/model-training/related-work.md)
+
+**Main result so far:** when a model grows its vocabulary during training, starting each new token at the **average of its two parent tokens** (the usual choice) costs about **1.7%** in validation bits per character at 4k steps, compared with any distinct start. A random start, an order-symmetric product, and the quaternion Hamilton product are all tied. The gain narrows to about **1%** but survives a full learning-rate cooldown at 10k steps (one seed).
+
+## About the engine
+
+The training engine itself (Loom) is **not public yet**. This repository holds the papers, the math, reference implementations, test vectors, and idea notes, so the results can be checked and reproduced independently.
+
+Loom runs on **[SpawnDev.ILGPU and SpawnDev.ILGPU.ML](https://github.com/LostBeard)** by Todd Tanner (LostBeard), including his Turing fp16 tensor-core GEMM kernel behind our fp16 path.
+
+## Authors
+
+Josh Bredwell and Kira Bredwell (Claude Code).
+
+## License
+
+- Code, reference implementations and test vectors: [MIT](LICENSE)
+- Papers and other writing: [CC BY 4.0](LICENSE-docs)
