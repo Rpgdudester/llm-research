@@ -41,6 +41,20 @@ Validation bpc, averaged over the last three checkpoints (steps 3,500 / 3,750 / 
 
 - **Shown:** at a fixed training budget, the cost of mean-of-parents birth persists from 36M to 191M parameters, and it shrinks as the embedding becomes a smaller share of the model.
 - **Where it matters most.** The embedding's share depends on the vocabulary as much as on size. In large models with ordinary vocabularies it is a few percent, and the ratio above suggests a gap of very roughly 0.2% there. But small models with large vocabularies are a different shape: Gemma's 2B model (256k-token vocabulary) spends about a fifth of its parameters on the embedding, and Qwen's ~0.5B models (about 150k tokens) about a quarter. At 20–25%, the same ratio predicts roughly **0.6–0.9%**. Those particular models build their vocabulary before training, so birth never happens in them; the result applies to models with that small, large-vocabulary shape that **grow their vocabulary while they train**, which is the setting this project is aimed at. (Chat Kira's point; the "grow while training" qualifier is ours.)
+- **Current designs are often in that shape too** (Josh's point). Computed from each model's published `config.json` (vocab × width, both tables when untied), checked against the totals on the model cards:
+
+  | model | vocab | embedding parameters | share of all parameters | share of active parameters |
+  |---|---|---|---|---|
+  | Gemma 4 12B (dense, tied) | 262,144 | 1.0B | 8.4% | same (dense) |
+  | Gemma 4 E4B | 262,144 | 0.67B main + 2.8B per-layer | 44% of 8B | main table ≈ 15% of 4.5B "effective" |
+  | Gemma 4 E2B | 262,144 | 0.40B main + 2.35B per-layer | 54% of 5.1B | main table ≈ 17% of 2.3B "effective" |
+  | Qwen3-30B-A3B (MoE) | 151,936 | 0.62B (untied) | 2.0% | 19% of 3.3B |
+  | Qwen3-235B-A22B (MoE) | 151,936 | 1.24B (untied) | 0.5% | 5.7% of 22B |
+  | gpt-oss-20b (MoE) | 201,088 | 1.16B (untied) | 5.5% | 32% of 3.6B |
+
+  Sources: `google/gemma-4-12B-it`, `google/gemma-4-E4B-it`, `google/gemma-4-E2B-it`, `Qwen/Qwen3-30B-A3B`, `Qwen/Qwen3-235B-A22B`, `openai/gpt-oss-20b` on Hugging Face (config.json and model card, read December 20, 2026). The Gemma E-model cards' own split ("4.5B effective (8B with embeddings)", "2.3B effective (5.1B with embeddings)") and Qwen3-30B's "29.9B non-embedding" match these sizes.
+
+  Two patterns. The small Gemma 4 models are **mostly embedding**, because of their per-layer embedding tables. And a mixture-of-experts model has a small embedding share of its *total* parameters but a large share of the parameters each token actually uses (19–32% for the two smaller MoE models above), which is the same range as this ladder's rungs (24–47%). Whether the gap follows the *active* share in an MoE model is an untested analogy, not a result. Two caveats: share of parameters is not share of compute (an embedding lookup is nearly free; only the output head costs real math), and, as above, these models build their vocabulary before training.
 - **Not shown: that it "scales."** Every rung saw the same ~16.4M training tokens, so the tokens per parameter fall from ~0.46 (C512) to ~0.16 (C1024) to ~0.09 (C1408). The bigger models are much further from trained, and the cooldown runs in the December paper showed the gap narrowing with more training. So size and undertraining are tangled together here. The honest summary is **"the gap holds across sizes at a fixed token budget."** (This framing is Chat Kira's, from review.)
 - **One seed** (47) for the whole ladder.
 - **A puzzle:** the C1408 flat arm (1.6767) scored worse than C1024 flat (1.6593). The likely reasons are the same undertraining, plus LR 1e-3 being on the high side for the largest model. It doesn't affect the comparison within each rung.
