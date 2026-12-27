@@ -14,6 +14,7 @@ How a small model is trained and grown: how new vocabulary tokens are initialize
 - **Paper:** [First experiments, December 2026](experiments/model-training/papers/dec2026-first-experiments.md)
 - **Follow-up:** [Token birth across model sizes](experiments/model-training/papers/birth-across-sizes.md) (36M to 191M parameters)
 - **Follow-up:** [Meaning drawers, letter drawers, and towns](experiments/model-training/papers/drawers-411.md) (the 4+1+1 output test: meaning drawers replicate, letters don't pay)
+- **Reference code:** [token birth in C# and Python](experiments/model-training/reference/README.md), with test vectors checked against the training engine
 - **Related work:** [related-work.md](experiments/model-training/related-work.md)
 
 **Main result so far:** when a model grows its vocabulary during training, starting each new token at the **average of its two parent tokens** (the usual choice) costs about **1.7%** in validation bits per character at 4k steps, compared with any distinct start. A random start, an order-symmetric product, and the quaternion Hamilton product are all tied. The gain narrows to about **1%** but survives a full learning-rate cooldown at 10k steps (one seed), and it holds at every size we tried (36M to 191M parameters), shrinking as the model grows. It matters most for small models with large vocabularies that grow their vocabulary while they train.
