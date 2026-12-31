@@ -87,6 +87,7 @@ Also a drawer of end-of-quotation tokens (` not.”` ` so?”` ` that!”`), one
 
 - One model size (C512, 36M parameters), one dataset, 6k steps at a constant LR with no cooldown. Gaps of 0.2–0.3% are small. They're consistent across checkpoints and seeds, but they're not large.
 - towns-random ran on seed 0 only.
+- The map was frozen after one re-cluster (step 2,750) in every arm; we haven't tested whether re-clustering through the run would do better (see Next).
 - The fake-letter control spreads tokens more evenly (~810 of 841 towns non-empty vs ~720 for real letters), so it isn't a perfect size match; the random-towns control is (same town sizes), and letters beat both.
 - Drawers here only change the output. We didn't build the drawer speed path for inference (the head is ~47% of per-token compute at C512 / 32k, so the ceiling is ~1.9×), so these are loss results, not speed results.
 - We report total bpc only, not the drawer-pick and token-pick parts of the loss separately (route404's earlier review asked for that split; the runs don't log it yet). It would show whether letters lose on the "which town" decision or inside the town.
@@ -97,6 +98,8 @@ Also a drawer of end-of-quotation tokens (` not.”` ` so?”` ` that!”`), one
 - **Counties instead of letters** (Chat Kira's idea): a finer *meaning* level as the third tier (continent → county → token), to see whether a third level can help when it's about meaning too.
 - Context-built drawers (meaning regions from in-context states, so "bark" lands differently after "dog" and "tree").
 - Meaning drawers together with random token birth at other sizes (each helps alone).
+- **Freeze vs keep re-clustering** (Josh's question, Dec 27). Every run here re-clustered once (step 2,750) and then froze the map, so a word's drawer could never change again even as its meaning kept moving. That was a choice, not a tested optimum. Arms: freeze; re-cluster every 2,500; every 500; and **sticky borders** (a word moves only when its new drawer is clearly closer, so borderline words don't churn). Moving a word costs what its old drawer learned about it, so this measures that cost against staler drawers.
+- **Drawers that split** (Josh, Dec 27, "new states"). The number of drawers is fixed from the start, so a whole new region of meaning (say, a pile of programming words in a model that grows for life) gets crammed into the least-wrong drawer. A drawer that becomes two clear clumps could split in two, the same split-when-crowded idea as experts in a growing mixture of experts.
 
 ## Reproducing
 
