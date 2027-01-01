@@ -23,9 +23,10 @@ How a small model is trained and grown: how new vocabulary tokens are initialize
 
 Training with **no fp32 copy of anything**: weights, gradients and both Adam moments in fp16, on a card (Turing) whose tensor cores have no bf16. Stochastic rounding, dynamic loss scaling, √v storage, then scaling up to a 906M-parameter model on the 12 GB card, flash attention for training, and a day of profiling.
 
+- **New to this? Start here:** [the fp16 paper, explained in everyday language](experiments/fp16-training/explained.md)
 - **Paper:** [Training with no fp32 at all: fp16-only training on an RTX 2060](experiments/fp16-training/papers/fp16-only-training-2060.md)
 
-**Main result so far:** with stochastic rounding, fp16-only training matches fp32 within run-to-run noise on three seeds (final validation 1.8582 / 1.8965 / 1.8635 vs fp32's 1.8582 / 1.8965 / 1.8633); round-to-nearest loses ~0.01 on every seed, all in the low-learning-rate tail. At 8 bytes per parameter a **906M model trains in 9.0 GB** of the 12 GB card, at **1,688 tokens/s** after profiling (from 169).
+**Main result so far:** with stochastic rounding, fp16-only training matches fp32 within run-to-run noise on three seeds (final validation 1.8582 / 1.8965 / 1.8635 vs fp32's 1.8582 / 1.8965 / 1.8633); round-to-nearest loses ~0.01 on every seed, all in the low-learning-rate tail. At 8 bytes per parameter a **906M model trains in 9.0 GB** of the 12 GB card, at **1,688 tokens/s** after profiling (from 169). A **510M model trained overnight** (98M tokens of Gutenberg, 11 h 53 m, all fp16) saves, reloads bit-identically, and writes grammatical English.
 
 ## About the engine
 

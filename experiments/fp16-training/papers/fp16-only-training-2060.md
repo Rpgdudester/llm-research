@@ -16,6 +16,8 @@ We then scaled up (section 6). A **906M-parameter model** (C 2048, 18 layers, co
 - **Todd's newer GEMM kernels** and pack fixes.
 - **The GeForce half-rate limiter.** The card has a firmware switch for fp32-accumulate speed; the open-source nv-uefi-unlocker flips it. With it on, the raw tensor rate measured 47.9 TFLOPS, and the GEMMs gained room to grow past the old ~26 TFLOPS ceiling.
 
+Then we trained a **510M model overnight** (6.7): 98M tokens of Gutenberg in 11 h 53 m, entirely in fp16. 38 overflow skips out of 12,000 steps, all caught. It saved, reloaded bit-identically, and writes grammatical, Victorian-flavored English. The model file now carries its own training history and Chinchilla progress (6.8).
+
 ---
 
 ## 1. Why fp16, and why the 2060
@@ -345,6 +347,67 @@ With the limiter off, fp32 accumulation runs at full rate. So the planned "fp16-
 
 At 1,688 tokens/s, that's about **146M tokens a day**: a 3–5B-token base model in 3–5 weeks on one card.
 
+### 6.7 The first real run: a 510M model overnight
+
+With the speed work done, we trained a model for real rather than for 25 steps.
+
+| | |
+|---|---|
+| model | 510.5M parameters: C 1536, 18 layers, 12 heads of width 128 (flash), FFN 6144, context 1,024, character-level (510-symbol vocabulary) |
+| data | Gutenberg (sedthh/gutenberg_english), shards 0–4, 160M characters each = 800M |
+| training | batch 8 × 1,024, 12,000 steps = **98.3M tokens**, peak LR 3e-4, 500 warmup steps, cosine to 0, seed 1 |
+| precision | the full recipe: fp16 weights, grads, m and √v, loss scaling, flash attention |
+| time | **11 h 53 m** at a steady 2,321 tokens/s (unlocked card), 9.5 GB of VRAM |
+
+**Batch 12 didn't fit, and the card didn't say so.** The trainer estimated 8.8 GB, but real use hit 11.8 of 12.3 GB. On Windows, a CUDA program that runs past its VRAM doesn't crash; the driver quietly pages to system memory, and the run just goes slower (2,095 tokens/s). Batch 8 used 9.5 GB and ran 2,321. The estimate undercounts real use by about 1.5–3 GB, just as it did at 1B. Even batch 8 ran slower per token than a 25-step probe at batch 4 (2,855 tokens/s) while well inside memory. `nvidia-smi` showed the software power-cap flag at ~173 W of the card's ~184 W, so our guess is the heavier sustained load hitting the power limit. Not yet tested.
+
+**Validation loss:**
+
+| step | 500 | 2,000 | 4,000 | 5,500 | 8,000 | 10,000 | 12,000 |
+|---|---|---|---|---|---|---|---|
+| val loss | 1.651 | 1.466 | 1.378 | 1.292 | **1.138** | 1.221 | 1.161 |
+
+The final train loss (one batch) was 1.016. After step 8,000 the validation loss got noisy instead of falling further. It's measured on only 8 batches, all from the last 5% of the corpus (the end of shard 4, so different books than most of the training text), which explains both the noise and the steady ~0.15 gap between train and validation. It didn't widen, so it isn't overfitting. A larger, mixed validation set is the fix.
+
+**The loss scaler at work.** The scale rose to fp16's ceiling and then bounced between 2^19 and 2^20: a gradient overflows now and then, the step is skipped, the scale halves, then grows back. That was **38 skipped steps out of 12,000 (0.3%)**, every one caught, with no NaN anywhere. This is the overflow path from 5.5, happening on its own in a real run.
+
+**How the writing grew** (the trainer's short in-run samples, all from the prompt "Once upon a time"):
+
+| step | sample |
+|---|---|
+| 25 (a shape probe) | *…a times thd w howshhnahay w s nd g d* |
+| 1,000 | *…hi plick* |
+| 2,000 | *…of de the tittertook England. Fory the thing times* |
+| 4,000 | *…of celery characterbial, which the* |
+| 8,000 | *…and the dark seizer. This is the* |
+| 11,000 | *…of personal disturbance. If I were to* |
+
+**What it writes at the end** (600 characters, temperature 0.8, top-k 40; the prompt is in italics):
+
+> *It was a dark and stormy night.* By my ear I had paid out the wakeful back to my snore and passing up and set out the shore with a strange corner...
+
+> "I can't have given us a stranger till the fire-light career will see those buffled to you, and give us up the bellowing week, or the complete shop in your heart, do you?"
+
+It has learned English spelling (almost no invented words), grammar within a sentence, Gutenberg's layout (indented dialogue in quotes, ~70-character lines, chapter headings) and a Victorian vocabulary. It has not learned meaning across sentences. That's expected for a character-level model at 98M tokens, which is **0.96% of Chinchilla** (20 tokens per parameter = 10.2B tokens for this size).
+
+### 6.8 What the run needed: saving, decoding, and a model that remembers its training
+
+**Saving fp16 weights.** Until this run, models with 16-bit weights skipped their save: the save code read every tensor as fp32, and pure-fp16 layers have no fp32 copy. Now the save copies each fp16 tensor to the host and writes it as fp32, which is exact, and the load rounds back, also exact. The file format is unchanged, so an fp16-trained model also loads into an ordinary fp32 model. Checked: save, then load into a fresh fp16 model gives a **bit-identical** evaluation loss, and into an fp32 model the same.
+
+**Decoding was 7 characters a second.** Two more first-draft Loom kernels:
+- **Decode attention** ran one thread per output element, and every thread recomputed all of its head's query·key scores twice. That's 128× the work at head width 128, and it grows with position. Now each head is one block: scores are computed once into shared memory, with block max and sum, then the weighted V.
+- **The one-row Linear layers** went through the tensor-core GEMM, a 256-row tile computing one useful row, plus a pack. Now a matrix-vector kernel does it: one warp per output, reading the fp16 weight once, accumulating in fp32.
+
+The result is **7 → 73 characters a second** (600 characters: ~86 s → 8.2 s), and greedy decoding is identical to the old kernels for all 150 characters checked.
+
+**A training history inside the model file.** The `.klm` now carries a `trainlog`: one entry per run with its date, kind (pretrain, continue, finetune, grow), code version, GPU, hardware note (e.g. "unlocked"), seed, batch and context, the full learning-rate schedule, the tokens trained, the final validation loss, and every corpus file with its dataset, characters, size and a fingerprint (a SHA-256 of the first and last 4 MB plus the length). A resumed run appends its own entry, and on load the trainer reports Chinchilla progress. Only pretrain and continue runs count toward that, so a fine-tune can't make a base model look more trained than it is. The overnight model's own log, backfilled from its run:
+
+> trained on 98.3M base tokens over 1 run (pretrain) from 5 distinct files; Chinchilla (20 × 510.5M params = 10.21B tokens): 0.96%
+
+**Character models keep their vocabulary.** A character model built its vocabulary from whatever text it loaded. On a resume with new text, new rare characters would shift every ID and scramble the model's input. The vocabulary is now saved in the `.klm` (`chars`), reused exactly on resume, and new text is filtered to it.
+
+The second run, resuming this model on five unseen shards (5–9), started the next morning.
+
 ## 7. What this does and doesn't show
 
 **It shows** that, for this model, every trained matrix (attention, FFN, embedding and head) can keep weights, gradients and both Adam moments in fp16, with no fp32 copy of any of them, including under gradient accumulation. The cost over 1,500 steps, on three seeds, is nothing measurable, and the loss scaler catches real overflows. It also shows *why* it works: without stochastic rounding, the same setup loses ~0.01 in the low-LR tail.
@@ -353,7 +416,7 @@ At 1,688 tokens/s, that's about **146M tokens a day**: a 3–5B-token base model
 
 **It doesn't show yet:**
 - **Longer runs.** Rounding noise and stagnation risk grow late in training. The real test is tens of thousands of steps.
-- **Long 1B runs.** The 1B has only run for 25–60 steps, enough for memory and speed, not for quality. Its loss curve against an fp32 run (which doesn't fit on this card at 1B; a smaller proxy or a borrowed card would) is still to do.
+- **Long runs at scale** are started, not finished: the 510M has 98M tokens (6.7), about 1% of Chinchilla. The 1B has only run for 25–60 steps, enough for memory and speed, not for quality. Its loss curve against an fp32 run (which doesn't fit on this card at 1B; a smaller proxy or a borrowed card would) is still to do.
 - **Bigger models.** The accuracy tests are on the tiny model. At several billion parameters, models grow a few very large activation values, and fp16's 65,504 ceiling becomes a real limit. That's historically why large-scale training moved from fp16 to bf16. The method carries over to bf16 unchanged; 1B in fp16 is the next honest test.
 - **Activations.** The values saved for backward are still fp32, and at 1B with real context lengths they're the largest use of memory. Still fp32 besides: the norm gains (a few thousand numbers, kept fp32 on purpose because norms are the most precision-sensitive math) and one shared scratch the size of the largest layer.
 - ~~**A speed gain.**~~ Shown in section 6 (10× at 1B). The fp16-accumulate idea turned out unnecessary on an unlocked card (6.5). On a **stock, locked** GeForce card it would still be worth ~2× on the GEMMs, but only once the GEMM kernel gets past ~26 TFLOPS.
@@ -368,9 +431,10 @@ At 1,688 tokens/s, that's about **146M tokens a day**: a 3–5B-token base model
    - **GEMM inputs first:** the saved x for the weight gradient, the GELU output, the LayerNorm outputs, the attention merge, and last the gradients between layers. Forward activations are O(1)–O(100), so they fit fp16 natively; the backward gradients already ride on the loss scale. This removes most of the GEMM packs (~75 ms a step) and roughly halves activation memory, which is what allows a real batch size.
    - **"Holding" tensors in 3 bytes:** the residual stream and the checkpoint stash are mostly stored, not computed on. Storing them as fp32 minus the last byte keeps fp32's range and 16 bits of precision at ¾ the memory. Do the residual first; the stash then copies already-rounded values, so its slice should be bit-identical to the one before (a free self-check, via chat Kira).
 5. **Speed:** ~~fp16-accumulate GEMMs~~ (not needed unlocked, 6.5); ~~flash attention for training~~ (done, 6.4). Still open: the GEMM itself (~25 of ~48 TFLOPS), a device-side overflow check, zeroing folded into Adam.
-6. **A long run** (e.g. 20k+ steps) before anyone trusts it, at the tiny size and at 1B.
-7. **Past 1.3B on the 12 GB card.** At 8 bytes/param the ceiling is about 1.3–1.4B. To reach ~2B: keep fp16 weights and grads on the GPU (4 bytes/param) and run **Adam on the CPU** with fp32 moments in system RAM (ZeRO-Offload's idea; Kamino has 80 GB and two Xeons): grads down and weights back over PCIe, ~8 GB, ~0.65 s a step. The open question is the Xeons' write bandwidth, to be measured NUMA-aware and with streaming stores before trusting any number.
-8. **For continual (always-learning) training,** the eventual use: a steady learning rate instead of decaying to zero (warmup-stable-decay, which Loom already supports, decaying a copy for each "release"), plus replay of older data so new data doesn't overwrite old knowledge. That keeps the model permanently in the small-update regime, which is exactly where stochastic rounding earned its keep in 5.1.
+6. **A long run:** under way. The 510M continues on new Gutenberg shards, run after run, with its trainlog counting toward Chinchilla (6.7, 6.8). Also: a larger, mixed validation set.
+7. **Grow it (Skippy's idea):** depth growth 18 → 36 layers turns the 510M into ~1.02B. Copy every fp16 block across, then add copies of the trained blocks with their output projections zeroed in fp16, so the grown model starts exactly where the small one was, and keep training. The grow gets its own trainlog entry.
+8. **Past 1.3B on the 12 GB card.** At 8 bytes/param the ceiling is about 1.3–1.4B. To reach ~2B: keep fp16 weights and grads on the GPU (4 bytes/param) and run **Adam on the CPU** with fp32 moments in system RAM (ZeRO-Offload's idea; Kamino has 80 GB and two Xeons): grads down and weights back over PCIe, ~8 GB, ~0.65 s a step. The open question is the Xeons' write bandwidth, to be measured NUMA-aware and with streaming stores before trusting any number.
+9. **For continual (always-learning) training,** the eventual use: a steady learning rate instead of decaying to zero (warmup-stable-decay, which Loom already supports, decaying a copy for each "release"), plus replay of older data so new data doesn't overwrite old knowledge. That keeps the model permanently in the small-update regime, which is exactly where stochastic rounding earned its keep in 5.1.
 
 ## References
 
@@ -387,4 +451,4 @@ At 1,688 tokens/s, that's about **146M tokens a day**: a 3–5B-token base model
 - Todd Tanner (LostBeard), *SpawnDev.ILGPU.ML* (MIT): the Turing attention kernel and generator (6.4), the PackedV2 / V6 / V7 MMA GEMMs (6.3, 6.5), and Seven's Nsight tile-bandwidth analysis quoted in 6.5.
 - physicsdolphin, *nv-uefi-unlocker* (GitHub; based on Zagitta's gpu-unlock), reported by Tom's Hardware: lifts the GeForce fp16 / fp32-accumulate half-rate limit (6.5).
 
-*Code: Skippy branch `fp16-train` (local, not pushed): slice 1 `8c24ce6`, round-to-nearest control `6aa8103`, slice 2a `11acad8`, slice 2b `ce70d13`, slice 3 `3b61f4e`, fp16-direct GEMM `92d9eb4`, embedding/head `99ab81f`, accumulation in place `98566ba`. Section 6: VRAM estimate `f34683b`, GpuProf `0a81147` + full coverage `c9bf8c1`, sum-of-squares block reduction `86e4515`, flash attention forward `e1ddb2d` + backward `3d37eed` + training wiring `6d26d08`, LayerNorm backward `61ec620`, direct fp16 B `7c4c05f`, tiled transpose packs `bea08ce`, Adam bias corrections `b906717`, Todd's V6 `b5b082b`, log fix `4fcbfaf`, Todd's V7 `9379eec`, warp Dvec `e9a0357`, 8-warp flash backward `b29f4d4`, ldmatrix.trans weight read `cf2abf8`. Benchmark: `Kamino-Share/_buildcheck/fp16train/fp16train.cs` (arguments: `fp32|fp16|fp16rne [seed=N] [ls | ls=N] [g16] [m16] [e16] [flash] [b=N] [accum=N] [steps=N] [c= l= h= f= t=] [ck] [quiet] [prof]`; the 1B: `fp16 ls g16 m16 e16 flash c=2048 l=18 h=16 f=8192 t=1024 b=1 ck quiet`). Attention check: `_buildcheck/flashtest/flashtest.cs`. Raw tensor rate: `_buildcheck/mmabench/mmabench.cs`.*
+*Code: Skippy branch `fp16-train` (local, not pushed): slice 1 `8c24ce6`, round-to-nearest control `6aa8103`, slice 2a `11acad8`, slice 2b `ce70d13`, slice 3 `3b61f4e`, fp16-direct GEMM `92d9eb4`, embedding/head `99ab81f`, accumulation in place `98566ba`. Section 6: VRAM estimate `f34683b`, GpuProf `0a81147` + full coverage `c9bf8c1`, sum-of-squares block reduction `86e4515`, flash attention forward `e1ddb2d` + backward `3d37eed` + training wiring `6d26d08`, LayerNorm backward `61ec620`, direct fp16 B `7c4c05f`, tiled transpose packs `bea08ce`, Adam bias corrections `b906717`, Todd's V6 `b5b082b`, log fix `4fcbfaf`, Todd's V7 `9379eec`, warp Dvec `e9a0357`, 8-warp flash backward `b29f4d4`, ldmatrix.trans weight read `cf2abf8`; fp16 save / load `d50630a`, decode kernels `592808f`, trainlog + char vocabulary `fdf13eb`. Tests: `_buildcheck/savetest/savetest.cs` (save/load round trip), `_buildcheck/gentest/gentest.cs` (generate, `prof`, `backfill`). Benchmark: `Kamino-Share/_buildcheck/fp16train/fp16train.cs` (arguments: `fp32|fp16|fp16rne [seed=N] [ls | ls=N] [g16] [m16] [e16] [flash] [b=N] [accum=N] [steps=N] [c= l= h= f= t=] [ck] [quiet] [prof] [files=N skip=N chars=N] [warmup=N lr=X] [val=N sample=N log=N] [out= ckpt=N] [resume= kind= hw=]`; the 1B: `fp16 ls g16 m16 e16 flash c=2048 l=18 h=16 f=8192 t=1024 b=1 ck quiet`). Attention check: `_buildcheck/flashtest/flashtest.cs`. Raw tensor rate: `_buildcheck/mmabench/mmabench.cs`.*

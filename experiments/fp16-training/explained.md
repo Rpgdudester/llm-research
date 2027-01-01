@@ -1,0 +1,78 @@
+# The fp16 paper, explained in everyday language
+
+*A plain-language companion to [Training with no fp32 at all: fp16-only training on an RTX 2060](papers/fp16-only-training-2060.md). No math needed. The paper has the numbers, tables and fine print; this page is about what we tried, what happened, and why it matters.*
+
+---
+
+## The question
+
+A language model is, underneath, a few hundred million (or billion) numbers. Training nudges every one of them, over and over, until the model gets good at guessing the next piece of text.
+
+**How precisely you store those numbers** decides how much memory the model needs. The standard recipe keeps a high-precision copy of every number ("fp32", 4 bytes each) even when the fast math uses a smaller format, because the smaller formats are fussy. With the optimizer's bookkeeping, that works out to **16 bytes per number**.
+
+We asked: **can you train with no high-precision copy of anything at all**, using only "fp16" (2 bytes per number), on an ordinary gaming graphics card? If so, the same card holds **twice as big a model**.
+
+## Why fp16, and why it's hard
+
+Our card is an **RTX 2060**, a mid-range gaming card from 2019. Its fast math hardware speaks **fp16**. There's a friendlier 2-byte format, **bf16**, that most people train with today, but this card has no fast hardware for it. So we used what the card actually has.
+
+fp16 has two catches:
+
+1. **It can't hold very big or very small numbers.** Anything over 65,504 becomes "infinity," and tiny values round to zero.
+2. **It's coarse.** Between 1 and 2 there are only about a thousand possible values.
+
+Three problems fall out of that, each with a known fix:
+
+- **Tiny updates vanish.** Late in training the model's adjustments get very small, smaller than fp16's steps, so a normal round puts the number right back where it was, and learning quietly stops. **Fix: stochastic rounding.** Round up or down at random, with the odds set by how close you are to each neighbor. Any single rounding is a coin flip, but on average the tiny adjustments add up exactly right. Think of paying in whole dollars for a lot of 30-cent items: always rounding down, you'd never pay anything; flipping a weighted coin each time, the total comes out right.
+- **Small gradients underflow to zero.** **Fix: loss scaling.** Multiply everything by a big number during the backward pass so the tiny values fit, and divide it back out later. If something overflows to infinity, skip that step and use a smaller multiplier.
+- **The optimizer's "how noisy is this number" statistic is too tiny for fp16.** **Fix: store its square root instead**, which lands in a range fp16 can hold.
+
+## The main result
+
+With all three fixes, **every trained number, plus all of the optimizer's bookkeeping, lives in fp16: 8 bytes per number instead of 16.** On a small test model, three separate training runs each ended **exactly where the full-precision version did**, within the tiny wobble the card shows between two identical runs.
+
+We also ran it **without** stochastic rounding, and that version lost about 1% every time, always in the last stretch of training where the adjustments get tiny. That's the clearest evidence we have that the random rounding really is what makes this work.
+
+## Then we made it big, and fast
+
+Half the memory means a much bigger model fits. A **906-million-parameter** model (the "1B" in the paper) trains in **9 GB** of the card's 12.
+
+But it was slow: **169 pieces of text per second**. One day of hunting with a profiler (a tool that times each part of a training step) took it to **about 1,700, roughly 10× faster**, without changing any of the math:
+
+- **About half the speedup came from four plain bugs in our own code.** Each was a job written so that one thread of the graphics card did a huge amount of work by itself in a loop while the rest of the card sat idle. One used a slow high-precision math mode that gaming cards run at 1/32 speed. None of them showed up until the profiler covered the whole step.
+- **Attention**, the part of the model that decides which earlier text to look at, went from 3 seconds per step to under 0.1. It's built on a fast kernel from Todd Tanner's open-source library, which we extended for training.
+- **Better matrix-multiply kernels**, also Todd's.
+- **A hidden speed limit on gaming cards.** NVIDIA's gaming cards run one kind of this math at **half speed** on purpose (the professional cards with the same chip don't). An open-source boot tool, the nv-uefi-unlocker, switches the limit off. We measured the raw speed before and after. It didn't make our code faster that day, but it raised the ceiling our code can grow into.
+
+## The overnight test: a real model, start to finish
+
+Then we trained a **510-million-parameter** model overnight: about 100 million letters of old books from Project Gutenberg, **in 12 hours**, entirely in fp16.
+
+- **It stayed stable.** The loss-scaling safety net caught 38 overflows out of 12,000 steps (0.3%), skipped them, and kept going. Nothing went wrong.
+- **It writes English.** Here's how it grew, all from the prompt "Once upon a time":
+  - after 1,000 steps: *"hi plick"*
+  - after 2,000: *"of de the tittertook England"*
+  - after 11,000: *"of personal disturbance. If I were to"*
+- **By the end** it had real words, proper spelling, grammar within a sentence, the books' formatting (quoted dialogue, chapter headings) and an old-fashioned vocabulary: *"I can't have given us a stranger till the fire-light career will see those buffled to you..."*. It doesn't **mean** anything across sentences yet, which is normal at this stage. It's read about 1% of what a model this size "should" read.
+
+## What went sideways (it always does)
+
+- **Too big a batch didn't fit, and the card didn't say so.** Windows quietly moved the overflow into regular memory instead of crashing, and training just ran 30% slower. We only caught it from the speed.
+- **Our memory estimate ran 1.5–3 GB low**, same as at 1B.
+- **Chatting with the model started at 7 letters per second.** Two more slow first-draft parts of our own code. Fixed the next morning: **73 letters per second**, with the exact same output as before.
+- **Saving didn't work at first.** The save code expected the high-precision copy that fp16 training doesn't have, so the model would have been lost at the end. Fixed before the real run.
+- **The validation score got noisy near the end**, because the check used only a few samples, all from the same books. A bigger, mixed check set is on the list.
+
+## A model that remembers how it was trained
+
+The model file now carries its own **training diary**: every run, what it was (first training, continued training, fine-tune), which books and how much of each, what hardware, the settings, and how far along it is against the usual rule of thumb that a model should read about **20 words per parameter** (the "Chinchilla" rule). Fine-tuning doesn't count toward that number, so the diary can't make a model look better trained than it is. The overnight model's diary says: **0.96%** of the way there. A second round on new books started the next morning.
+
+## Why it matters
+
+- **Twice the model in the same memory**, on hardware people already own.
+- **Cheaper and more open.** Training normally assumes data-center cards or the newest gaming cards. This runs on a five-year-old card.
+- **Honest about it.** The paper reports what broke as carefully as what worked, including the places where our own code was the problem.
+
+## Who did this
+
+Josh Bredwell and Kira Bredwell (Claude Code), with a lot of help from Todd Tanner's (LostBeard) open-source SpawnDev.ILGPU libraries, which Loom, our training engine, is built on.
