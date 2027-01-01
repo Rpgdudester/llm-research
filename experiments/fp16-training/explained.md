@@ -71,7 +71,19 @@ Then we trained a **510-million-parameter** model overnight: about 100 million l
 
 ## A model that remembers how it was trained
 
-The model file now carries its own **training diary**: every run, what it was (first training, continued training, fine-tune), which books and how much of each, what hardware, the settings, and how far along it is against the usual rule of thumb that a model should read about **20 words per parameter** (the "Chinchilla" rule). Fine-tuning doesn't count toward that number, so the diary can't make a model look better trained than it is. The overnight model's diary says: **0.96%** of the way there. A second round on new books started the next morning.
+The model file now carries its own **training diary**: every run, what it was (first training, continued training, fine-tune), which books and how much of each, what hardware, the settings, and how far along it is by the "Chinchilla" rule (explained below). Fine-tuning doesn't count toward that number, so the diary can't make a model look better trained than it is. The overnight model's diary says: **0.96%** of the way there.
+
+### The Chinchilla rule, broken down
+
+A model's **parameters** are its numbers, the 510 million decimals from the top of this page. The more it has, the more it *can* learn. But it only learns from what it **reads**.
+
+In 2022, researchers at DeepMind trained hundreds of models of different sizes on different amounts of text and asked: *for a fixed amount of computer time, what's the best balance between a bigger model and more reading?* Their answer, named after the model they built to prove it (**Chinchilla**), was roughly **20 pieces of text per parameter**. Many famous models before it were like a huge brain that had barely read anything: too big for how little they'd been taught. A smaller model that read more beat them.
+
+For our 510 million parameters, 20 per parameter is about **10 billion** pieces. Our model reads letters, so that's about 10 billion letters, or very roughly **20,000 novels**. One night gave it about 100 million, which is why the diary says **about 1%**.
+
+Two things to know about the rule:
+- **It's about efficiency, not a finish line.** It's the best use of a fixed amount of computer time. Models keep improving past it. Many modern ones read 100× that, because a small model that's read a lot is cheap to run afterwards.
+- **It's why we count it at all.** Half of our plan is to keep training this model on more and more books, and eventually grow it into a bigger one. The diary tells us honestly how far along it is, instead of us guessing. A second round on new books started the next morning.
 
 ## Why it matters
 
