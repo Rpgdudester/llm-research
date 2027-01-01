@@ -66,6 +66,7 @@ Validation bpc, averaged over the last three checkpoints (steps 3,500 / 3,750 / 
 1. **Equal tokens per parameter.** Train C1408 on ~88M tokens (~0.46 per parameter, matching C512). That needs about 2.1× the corpus, which also avoids repeating text in longer runs. (Josh's "add more Gutenberg" idea; the sharded-growth design is the path for corpora that outgrow RAM.)
 2. **A lower LR for the largest rung** (5e-4), which may also explain the puzzle above.
 3. **A second seed** for the ladder.
+4. **Is a grown vocabulary cheaper to talk to?** (Josh's question, 2027-01-01.) A model writes one token per step, and each step runs the whole model, so text packed into fewer, longer tokens means fewer steps per reply. A vocabulary that grows *while training* may pack a corpus more tightly than one fixed beforehand. Measure it directly: characters per token on held-out text, and steps (and wall-clock time) to generate the same reply, for the grown vocabulary against a fixed BPE of the same size and against character-level, which needs about 4× the steps. Until that's measured, it's a hypothesis, not a result.
 
 ## Reproducing
 
