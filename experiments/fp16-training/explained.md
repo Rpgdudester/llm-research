@@ -8,6 +8,8 @@
 
 A language model is, underneath, a few hundred million (or billion) numbers. Training nudges every one of them, over and over, until the model gets good at guessing the next piece of text.
 
+These are **decimal numbers**, things like 0.0374 or −1.259, and **precision** means how many digits of each one you keep. The high-precision format (fp32) keeps about **7 significant digits**: 0.03741862. The small format (fp16) keeps about **3**: 0.03742. It's like measuring with a ruler marked in millimeters versus one marked only in centimeters.
+
 **How precisely you store those numbers** decides how much memory the model needs. The standard recipe keeps a high-precision copy of every number ("fp32", 4 bytes each) even when the fast math uses a smaller format, because the smaller formats are fussy. With the optimizer's bookkeeping, that works out to **16 bytes per number**.
 
 We asked: **can you train with no high-precision copy of anything at all**, using only "fp16" (2 bytes per number), on an ordinary gaming graphics card? If so, the same card holds **twice as big a model**.
