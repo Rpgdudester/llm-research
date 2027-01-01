@@ -25,10 +25,12 @@ fp16 has two catches:
 1. **It can't hold very big or very small numbers.** Anything over 65,504 becomes "infinity," and tiny values round to zero.
 2. **It's coarse.** Between 1 and 2 there are only about a thousand possible values.
 
-Three problems fall out of that, each with a known fix:
+**How training works, in one paragraph.** The model reads some text and guesses each next letter. Then it gets a score for how wrong it was, called the **loss**. Lower is better, and zero would be a perfect mind-reader. From the loss, training works out, for every one of the model's numbers, **which way to nudge it and by how much** to be a little less wrong next time. That list of nudges is called the **gradient**. Nudge everything a tiny bit, read more text, repeat, a few thousand times.
+
+Three problems fall out of fp16's limits, each with a known fix:
 
 - **Tiny updates vanish.** Late in training the model's adjustments get very small, smaller than fp16's steps, so a normal round puts the number right back where it was, and learning quietly stops. **Fix: stochastic rounding.** Round up or down at random, with the odds set by how close you are to each neighbor. Any single rounding is a coin flip, but on average the tiny adjustments add up exactly right. Think of paying in whole dollars for a lot of 30-cent items: always rounding down, you'd never pay anything; flipping a weighted coin each time, the total comes out right.
-- **Small gradients underflow to zero.** **Fix: loss scaling.** Multiply everything by a big number during the backward pass so the tiny values fit, and divide it back out later. If something overflows to infinity, skip that step and use a smaller multiplier.
+- **Many nudges are too small to even write down.** Lots of the gradient's values are far smaller than fp16's smallest number, so they'd round to zero and those numbers would never learn. **Fix: loss scaling.** Before working out the nudges, multiply the loss by a big number, say 1,000. Every nudge comes out 1,000 times bigger, big enough for fp16 to hold. Just before using them, divide by 1,000 again. It's like weighing a feather by putting it on the scale with a 1,000-pound weight, then subtracting the weight. If the multiplier is ever so big that something overflows into "infinity," training skips that one step and uses a smaller multiplier.
 - **The optimizer's "how noisy is this number" statistic is too tiny for fp16.** **Fix: store its square root instead**, which lands in a range fp16 can hold.
 
 ## The main result
