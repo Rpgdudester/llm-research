@@ -354,7 +354,7 @@ With the speed work done, we trained a model for real rather than for 25 steps.
 | | |
 |---|---|
 | model | 510.5M parameters: C 1536, 18 layers, 12 heads of width 128 (flash), FFN 6144, context 1,024, character-level (510-symbol vocabulary) |
-| data | Gutenberg (sedthh/gutenberg_english), shards 0–4, 160M characters each = 800M |
+| data | [Project Gutenberg](https://www.gutenberg.org/) English books via [sedthh/gutenberg_english](https://huggingface.co/datasets/sedthh/gutenberg_english) (Hugging Face), shards 0–4, 160M characters each = 800M |
 | training | batch 8 × 1,024, 12,000 steps = **98.3M tokens**, peak LR 3e-4, 500 warmup steps, cosine to 0, seed 1 |
 | precision | the full recipe: fp16 weights, grads, m and √v, loss scaling, flash attention |
 | time | **11 h 53 m** at a steady 2,321 tokens/s (unlocked card), 9.5 GB of VRAM |

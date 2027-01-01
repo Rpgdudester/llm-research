@@ -52,7 +52,7 @@ But it was slow: **169 pieces of text per second**. One day of hunting with a pr
 
 ## The overnight test: a real model, start to finish
 
-Then we trained a **510-million-parameter** model overnight: about 100 million letters of old books from Project Gutenberg, **in 12 hours**, entirely in fp16.
+Then we trained a **510-million-parameter** model overnight: about 100 million letters of old books from [Project Gutenberg](https://www.gutenberg.org/) (the free library of public-domain books), **in 12 hours**, entirely in fp16. The exact copy we used is the English collection [sedthh/gutenberg_english](https://huggingface.co/datasets/sedthh/gutenberg_english) on Hugging Face.
 
 - **It stayed stable.** The loss-scaling safety net caught 38 overflows out of 12,000 steps (0.3%), skipped them, and kept going. Nothing went wrong.
 - **It writes English.** Here's how it grew, all from the prompt "Once upon a time":
