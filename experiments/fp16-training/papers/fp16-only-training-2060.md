@@ -392,7 +392,7 @@ It has learned English spelling (almost no invented words), grammar within a sen
 
 ### 6.8 What the run needed: saving, decoding, and a model that remembers its training
 
-**Saving fp16 weights.** Until this run, models with 16-bit weights skipped their save: the save code read every tensor as fp32, and pure-fp16 layers have no fp32 copy. Now the save copies each fp16 tensor to the host and writes it as fp32, which is exact, and the load rounds back, also exact. The file format is unchanged, so an fp16-trained model also loads into an ordinary fp32 model. Checked: save, then load into a fresh fp16 model gives a **bit-identical** evaluation loss, and into an fp32 model the same.
+**Saving fp16 weights.** Until this run, models with 16-bit weights skipped their save: the save code read every tensor as fp32, and pure-fp16 layers have no fp32 copy. Now the save copies each fp16 tensor to the host and writes it as fp32, which is exact, and the load rounds back, also exact. The file format is unchanged, so an fp16-trained model also loads into an ordinary fp32 model. The cost is size on disk: the file holds 4 bytes per weight instead of 2, so the 510M model's `.klm` is about 2 GB instead of ~1 GB. Saving fp16 directly is a later step. Checked: save, then load into a fresh fp16 model gives a **bit-identical** evaluation loss, and into an fp32 model the same.
 
 **Decoding was 7 characters a second.** Two more first-draft Loom kernels:
 - **Decode attention** ran one thread per output element, and every thread recomputed all of its head's query·key scores twice. That's 128× the work at head width 128, and it grows with position. Now each head is one block: scores are computed once into shared memory, with block max and sum, then the weighted V.
